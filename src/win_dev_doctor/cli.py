@@ -2105,7 +2105,9 @@ def setup(
     ] = False,
     doctor: Annotated[
         bool,
-        typer.Option("--doctor", help="Validate detected MCP client config syntax and duplicate server entries."),
+        typer.Option(
+            "--doctor", help="Validate detected MCP client config syntax and duplicate server entries."
+        ),
     ] = False,
     list_clients: Annotated[
         bool,
