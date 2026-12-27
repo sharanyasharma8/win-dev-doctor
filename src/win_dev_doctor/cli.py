@@ -2140,7 +2140,7 @@ def setup(
                 )
                 raise typer.Exit(code=2)
             targets = raw
-    elif status or list_clients or doctor:
+    elif status or list_clients:
         targets = list(CLIENTS)
     else:
         targets = detect_installed_clients()
