@@ -157,6 +157,61 @@ def _read_config(path: Path, spec: ClientSpec) -> tuple[dict[str, Any], dict[str
     return data, servers
 
 
+
+class _JsonObject(dict[str, Any]):
+    """JSON object that keeps track of repeated keys."""
+
+    def __init__(self, pairs: list[tuple[str, Any]]) -> None:
+        super().__init__()
+        self.duplicate_keys: list[str] = []
+        for key, value in pairs:
+            if key in self:
+                self.duplicate_keys.append(key)
+            self[key] = value
+
+
+def inspect_client_config(client_id: str) -> tuple[str, str]:
+    """Validate a client's saved config without changing it."""
+    spec = CLIENTS[client_id]
+    path = resolve_client_path(client_id)
+
+    try:
+        raw = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return "missing", "Config file not found"
+    except OSError as exc:
+        return "error", f"Cannot read config: {exc}"
+
+    try:
+        if path.suffix.lower() == ".toml":
+            try:
+                import tomllib
+            except ModuleNotFoundError:
+                import tomli as tomllib
+
+            data = tomllib.loads(raw)
+        else:
+            if spec.id == "zed":
+                raw = _JSONC_COMMENTS.sub(lambda token: token.group(1) or " ", raw)
+                raw = _JSONC_TRAILING_COMMAS.sub(lambda token: token.group(1) or "", raw)
+            data = json.loads(raw, object_pairs_hook=_JsonObject)
+    except (ValueError, OSError) as exc:
+        return "error", f"Invalid config syntax: {exc}"
+
+    if not isinstance(data, dict):
+        return "error", "Expected a top-level object"
+
+    servers = data.get(spec.root_key, {})
+    if not isinstance(servers, dict):
+        return "error", f"Expected {spec.root_key} to be an object"
+
+    duplicates = getattr(servers, "duplicate_keys", [])
+    if duplicates:
+        names = ", ".join(sorted(set(duplicates)))
+        return "error", f"Duplicate server entries: {names}"
+
+    return "valid", f"{len(servers)} server entries; syntax is valid"
+
 def registration_status(client_id: str) -> tuple[str, str]:
     """Inspect a client's registration without starting its launcher or changing its config."""
     path = resolve_client_path(client_id)
