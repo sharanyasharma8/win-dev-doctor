@@ -50,7 +50,13 @@ from win_dev_doctor.checks.ports import (
 from win_dev_doctor.command_output import decode_command_output
 from win_dev_doctor.docker_ports import DockerBinding, containers_for_port, list_docker_bindings
 from win_dev_doctor.fixer import apply_fixes, list_backups, restore_backup, rollback_last_fix
-from win_dev_doctor.mcp_setup import CLIENTS, configure_client, detect_installed_clients, registration_status
+from win_dev_doctor.mcp_setup import (
+    CLIENTS,
+    configure_client,
+    detect_installed_clients,
+    inspect_client_config,
+    registration_status,
+)
 from win_dev_doctor.models import BaseCheck, CheckResult, Status, check_tags, is_slow_check
 from win_dev_doctor.path_snapshot import collect_path_snapshot, diff_snapshot, export_snapshot
 from win_dev_doctor.profile import detect_tool_versions, load_profile_file, render_profile_toml
@@ -2097,6 +2103,10 @@ def setup(
     status: Annotated[
         bool, typer.Option("--status", help="Inspect client registrations without changing any files.")
     ] = False,
+    doctor: Annotated[
+        bool,
+        typer.Option("--doctor", help="Validate detected MCP client config syntax and duplicate server entries."),
+    ] = False,
     list_clients: Annotated[
         bool,
         typer.Option(
@@ -2112,8 +2122,10 @@ def setup(
         console.print(f"[red]Invalid runner '{runner}'. Choose 'uvx' or 'wdd'.[/red]")
         raise typer.Exit(code=2)
     use_uvx = mode == "uvx"
-    if (status or list_clients) and remove:
-        raise typer.BadParameter("Use --status/--list and --remove separately.")
+    if (status or list_clients or doctor) and remove:
+        raise typer.BadParameter("Use --status/--list/--doctor and --remove separately.")
+    if doctor and (status or list_clients):
+        raise typer.BadParameter("Use --doctor, --status or --list separately.")
 
     if client:
         raw = [c.strip().lower() for c in client.split(",") if c.strip()]
@@ -2128,7 +2140,7 @@ def setup(
                 )
                 raise typer.Exit(code=2)
             targets = raw
-    elif status or list_clients:
+    elif status or list_clients or doctor:
         targets = list(CLIENTS)
     else:
         targets = detect_installed_clients()
@@ -2138,6 +2150,19 @@ def setup(
                 "Specify one explicitly, e.g. `wdd setup --client claude-code` or `--client all`."
             )
             return
+
+    if doctor:
+        table = Table("Client", "Status", "Details", title="MCP Config Doctor")
+        has_error = False
+        for cid in targets:
+            state, detail = inspect_client_config(cid)
+            table.add_row(CLIENTS[cid].name, state, Text(detail))
+            if state == "error":
+                has_error = True
+        console.print(table)
+        if has_error:
+            raise typer.Exit(code=1)
+        return
 
     if list_clients:
         table = Table("ID", "Client", "Status", "Details", title="Supported MCP Clients")
