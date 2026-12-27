@@ -1377,3 +1377,35 @@ def test_check_markdown(monkeypatch) -> None:
     assert result.exit_code == 0, result.output
     assert "| Status | Check | Summary |" in result.output
     assert "| OK | Sample (`sample`) | all good |" in result.output
+
+
+
+def test_setup_doctor_checks_detected_clients_without_changing_files(monkeypatch) -> None:
+    checked: list[str] = []
+    monkeypatch.setattr("win_dev_doctor.cli.detect_installed_clients", lambda: ["cursor", "claude-code"])
+
+    def inspect(client_id: str) -> tuple[str, str]:
+        checked.append(client_id)
+        return "valid", "1 server entries; syntax is valid"
+
+    monkeypatch.setattr("win_dev_doctor.cli.inspect_client_config", inspect)
+
+    result = runner.invoke(app, ["setup", "--doctor"])
+
+    assert result.exit_code == 0
+    assert checked == ["cursor", "claude-code"]
+    assert "MCP Config Doctor" in result.stdout
+    assert "valid" in result.stdout
+
+
+def test_setup_doctor_returns_error_for_invalid_config(monkeypatch) -> None:
+    monkeypatch.setattr("win_dev_doctor.cli.detect_installed_clients", lambda: ["cursor"])
+    monkeypatch.setattr(
+        "win_dev_doctor.cli.inspect_client_config",
+        lambda _client_id: ("error", "Invalid config syntax"),
+    )
+
+    result = runner.invoke(app, ["setup", "--doctor"])
+
+    assert result.exit_code == 1
+    assert "Invalid config syntax" in result.stdout
