@@ -194,7 +194,7 @@ def inspect_client_config(client_id: str) -> tuple[str, str]:
             if spec.id == "zed":
                 raw = _JSONC_COMMENTS.sub(lambda token: token.group(1) or " ", raw)
                 raw = _JSONC_TRAILING_COMMAS.sub(lambda token: token.group(1) or "", raw)
-            data = json.loads(raw, object_pairs_hook=_JsonObject)
+            data = json.loads(raw, object_pairs_hook=_JsonObject) if raw.strip() else {}
     except (ValueError, OSError) as exc:
         return "error", f"Invalid config syntax: {exc}"
 
