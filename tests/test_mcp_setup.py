@@ -141,3 +141,36 @@ def test_inspect_client_config_reports_duplicate_toml_entries(tmp_path: Path, mo
 
     assert status == "error"
     assert "Invalid config syntax" in detail
+
+
+
+def test_inspect_client_config_accepts_empty_file(tmp_path: Path, monkeypatch) -> None:
+    from win_dev_doctor.mcp_setup import inspect_client_config
+
+    config = tmp_path / "mcp.json"
+    config.write_text("", encoding="utf-8")
+    monkeypatch.setattr("win_dev_doctor.mcp_setup.resolve_client_path", lambda client_id: config)
+
+    status, detail = inspect_client_config("cursor")
+
+    assert status == "valid"
+    assert "0 server entries" in detail
+
+
+def test_inspect_zed_config_accepts_jsonc_comments_and_trailing_commas(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from win_dev_doctor.mcp_setup import inspect_client_config
+
+    config = tmp_path / "settings.json"
+    config.write_text(
+        '{\n  // local MCP servers\n  "context_servers": {\n'
+        '    "one": {"command": "uvx",},\n  },\n}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("win_dev_doctor.mcp_setup.resolve_client_path", lambda client_id: config)
+
+    status, detail = inspect_client_config("zed")
+
+    assert status == "valid"
+    assert "1 server entries" in detail
