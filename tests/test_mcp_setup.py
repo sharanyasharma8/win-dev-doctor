@@ -66,3 +66,78 @@ def test_detect_installed_clients(tmp_path: Path) -> None:
     found = detect_installed_clients(home=tmp_path, cwd=tmp_path)
     assert "cursor" in found
     assert "claude-code" in found
+
+
+def test_inspect_client_config_reports_valid_json_without_writing(tmp_path: Path, monkeypatch) -> None:
+    from win_dev_doctor.mcp_setup import inspect_client_config
+
+    config_dir = tmp_path / ".cursor"
+    config_dir.mkdir()
+    config = config_dir / "mcp.json"
+    original = '{"mcpServers": {"one": {"command": "uvx"}}}'
+    config.write_text(original, encoding="utf-8")
+    monkeypatch.setattr("win_dev_doctor.mcp_setup.resolve_client_path", lambda client_id: config)
+
+    status, detail = inspect_client_config("cursor")
+
+    assert status == "valid"
+    assert "1 server entries" in detail
+    assert config.read_text(encoding="utf-8") == original
+
+
+def test_inspect_client_config_reports_duplicate_server_names(tmp_path: Path, monkeypatch) -> None:
+    from win_dev_doctor.mcp_setup import inspect_client_config
+
+    config = tmp_path / "mcp.json"
+    config.write_text(
+        '{"mcpServers": {"alpha": {"command": "one"}, "alpha": {"command": "two"}}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("win_dev_doctor.mcp_setup.resolve_client_path", lambda client_id: config)
+
+    status, detail = inspect_client_config("cursor")
+
+    assert status == "error"
+    assert "Duplicate server entries: alpha" in detail
+
+
+def test_inspect_client_config_reports_invalid_json(tmp_path: Path, monkeypatch) -> None:
+    from win_dev_doctor.mcp_setup import inspect_client_config
+
+    config = tmp_path / "mcp.json"
+    config.write_text('{"mcpServers": ', encoding="utf-8")
+    monkeypatch.setattr("win_dev_doctor.mcp_setup.resolve_client_path", lambda client_id: config)
+
+    status, detail = inspect_client_config("cursor")
+
+    assert status == "error"
+    assert "Invalid config syntax" in detail
+
+
+def test_inspect_client_config_accepts_toml(tmp_path: Path, monkeypatch) -> None:
+    from win_dev_doctor.mcp_setup import inspect_client_config
+
+    config = tmp_path / "mcp.toml"
+    config.write_text('[mcpServers.alpha]\ncommand = "uvx"\n', encoding="utf-8")
+    monkeypatch.setattr("win_dev_doctor.mcp_setup.resolve_client_path", lambda client_id: config)
+
+    status, detail = inspect_client_config("cursor")
+
+    assert status == "valid"
+    assert "1 server entries" in detail
+
+
+def test_inspect_client_config_reports_duplicate_toml_entries(tmp_path: Path, monkeypatch) -> None:
+    from win_dev_doctor.mcp_setup import inspect_client_config
+
+    config = tmp_path / "mcp.toml"
+    config.write_text(
+        '[mcpServers.alpha]\ncommand = "one"\n[mcpServers.alpha]\ncommand = "two"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("win_dev_doctor.mcp_setup.resolve_client_path", lambda client_id: config)
+
+    status, detail = inspect_client_config("cursor")
+
+    assert status == "error"
+    assert "Invalid config syntax" in detail
