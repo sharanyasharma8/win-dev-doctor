@@ -56,7 +56,7 @@ Run `scoop update win-dev-doctor` to upgrade.
 | `check` | `--only` selects check IDs. `--strict` exits with code 1 on warnings or failures. | `wdd check --only path,git --strict` |
 | `ports` | `--port` filters by port number. `--json` prints machine-readable results. | `wdd ports --port 3000 --json` |
 | `fix` | `--dry-run` previews changes. `--no-git` skips Git fixes. | `wdd fix --dry-run --no-git` |
-| `setup` | `--client` selects an MCP client. `--dry-run` previews its config changes. | `wdd setup --client cursor --dry-run` |
+| `setup` | `--client` selects an MCP client. `--dry-run` previews changes; `--doctor` validates detected config files without writing. | `wdd setup --doctor` |
 | `config` | `--json` prints the current configuration in JSON. | `wdd config --json` |
 | `report` | `--format` picks Markdown or HTML. `--output` selects the destination. | `wdd report --format html --output doctor.html` |
 
@@ -278,6 +278,7 @@ Auto-configure **Claude Desktop, Claude Code, Cursor, or VS Code** in one comman
 ```powershell
 wdd config                                # Show detected AI clients & config paths
 wdd setup --status                        # Inspect registrations without changing config files
+wdd setup --doctor                        # Validate detected config syntax and duplicate entries
 wdd setup --dry-run                       # Preview config changes
 wdd setup                                 # Register in detected clients
 wdd setup --client claude-desktop,cursor  # Target specific clients
@@ -288,6 +289,8 @@ wdd ports --watch                         # Live-refresh listening dev ports
 Use `--client cursor,vscode` to narrow the list. A registered launcher is
 resolved using the current environment; a stale launcher could not be found.
 The check does not start any servers.
+
+`wdd setup --doctor` checks the detected client config files for valid JSON/JSONC or TOML syntax and duplicate server entries. It does not modify the files.
 
 In clients with a prompt picker, choose `troubleshoot-port` to identify a port's owner, `fix-windows-path` to preview PATH repairs, or `clean-dev-disk` to review package caches before cleanup.
 
