@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+
 from win_dev_doctor.performance import (
     AnalysisError,
     analyze_wpa_exports,
