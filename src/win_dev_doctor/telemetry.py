@@ -270,7 +270,11 @@ $batteryStatus = @(
 )
 $batteryStatic = @(
   Get-CimInstance -Namespace root/wmi -ClassName BatteryStaticData -ErrorAction SilentlyContinue |
-  Select-Object -First 1 DesignedCapacity, DeviceName
+  Select-Object -First 1 DesignedCapacity
+)
+$batteryFull = @(
+  Get-CimInstance -Namespace root/wmi -ClassName BatteryFullChargedCapacity -ErrorAction SilentlyContinue |
+  Select-Object -First 1 FullChargedCapacity
 )
 $result = [ordered]@{
   device = [ordered]@{
@@ -284,6 +288,7 @@ $result = [ordered]@{
   drivers = $drivers
   battery_status = $batteryStatus
   battery_static = $batteryStatic
+  battery_full = $batteryFull
 }
 $result | ConvertTo-Json -Depth 6 -Compress
 """
@@ -315,15 +320,19 @@ $result | ConvertTo-Json -Depth 6 -Compress
         )
     status = value.get("battery_status") or []
     static = value.get("battery_static") or []
+    full = value.get("battery_full") or []
     if isinstance(status, dict):
         status = [status]
     if isinstance(static, dict):
         static = [static]
+    if isinstance(full, dict):
+        full = [full]
     return {
         "device": allowed_device,
         "drivers": drivers,
         "battery_status": status[0] if status else {},
         "battery_static": static[0] if static else {},
+        "battery_full": full[0] if full else {},
     }
 
 
@@ -346,46 +355,54 @@ def _event_log_events(log_name: str, window_hours: int) -> list[dict[str, Any]]:
     return parse_tracerpt_xml(result.stdout)
 
 
+def _reliability_counts(events: list[dict[str, Any]]) -> dict[str, int]:
+    counts = {
+        "crash_count": 0,
+        "app_hang_count": 0,
+        "unexpected_shutdown_count": 0,
+        "driver_error_count": 0,
+        "whea_error_count": 0,
+    }
+    for event in events:
+        provider = str(event.get("provider", "")).casefold()
+        event_id = str(event.get("event_id", ""))
+        if provider == "application error" and event_id == "1000":
+            counts["crash_count"] += 1
+        elif provider == "application hang" and event_id == "1002":
+            counts["app_hang_count"] += 1
+        elif (
+            provider == "microsoft-windows-kernel-power" and event_id == "41"
+        ) or (provider == "eventlog" and event_id == "6008"):
+            counts["unexpected_shutdown_count"] += 1
+        elif (
+            provider == "microsoft-windows-kernel-pnp" and event_id == "219"
+        ) or (
+            provider == "microsoft-windows-driverframeworks-usermode"
+            and event_id in {"10110", "10111"}
+        ):
+            counts["driver_error_count"] += 1
+        elif provider == "microsoft-windows-whea-logger" and event_id in {"17", "18", "19", "20"}:
+            counts["whea_error_count"] += 1
+    return counts
+
+
 def _reliability_summary(window_hours: int) -> dict[str, Any]:
     all_events: list[dict[str, Any]] = []
+    logs_read: list[str] = []
+    logs_unavailable: list[str] = []
     for log_name in ("System", "Application"):
         try:
             all_events.extend(_event_log_events(log_name, window_hours))
+            logs_read.append(log_name)
         except TelemetryError:
-            continue
-
-    crashes = 0
-    hangs = 0
-    shutdowns = 0
-    driver_errors = 0
-    whea_errors = 0
-    for event in all_events:
-        provider = str(event.get("provider", "")).casefold()
-        event_id = str(event.get("event_id", ""))
-        if provider == "application error" or (
-            provider == "microsoft-windows-wer-systemerrorreporting" and event_id == "1001"
-        ):
-            crashes += 1
-        elif provider == "application hang":
-            hangs += 1
-        elif provider == "microsoft-windows-kernel-power" and event_id in {"41", "42"}:
-            shutdowns += 1
-        elif provider in {
-            "microsoft-windows-kernel-pnp",
-            "microsoft-windows-driverframeworks-usermode",
-        }:
-            driver_errors += 1
-        elif provider == "microsoft-windows-whea-logger":
-            whea_errors += 1
+            logs_unavailable.append(log_name)
 
     return {
         "sample_window_hours": window_hours,
-        "crash_count": crashes,
-        "app_hang_count": hangs,
-        "unexpected_shutdown_count": shutdowns,
-        "driver_error_count": driver_errors,
-        "whea_error_count": whea_errors,
+        **_reliability_counts(all_events),
         "events_scanned": len(all_events),
+        "logs_read": logs_read,
+        "logs_unavailable": logs_unavailable,
     }
 
 
@@ -396,6 +413,7 @@ def _power_summary(inventory: dict[str, Any]) -> dict[str, Any]:
         scheme = ""
     status = inventory.get("battery_status") or {}
     static = inventory.get("battery_static") or {}
+    full = inventory.get("battery_full") or {}
 
     def number(value: Any) -> int | None:
         try:
@@ -405,6 +423,7 @@ def _power_summary(inventory: dict[str, Any]) -> dict[str, Any]:
             return None
 
     design_capacity = number(static.get("DesignedCapacity"))
+    full_charge_capacity = number(full.get("FullChargedCapacity"))
     remaining_capacity = number(status.get("RemainingCapacity"))
     discharge_rate = number(status.get("DischargeRate"))
     battery_present = design_capacity is not None or remaining_capacity is not None
@@ -414,6 +433,7 @@ def _power_summary(inventory: dict[str, Any]) -> dict[str, Any]:
         "charging": status.get("Charging"),
         "discharging": status.get("Discharging"),
         "design_capacity_mwh": design_capacity,
+        "full_charge_capacity_mwh": full_charge_capacity,
         "remaining_capacity_mwh": remaining_capacity,
         "discharge_rate_mw": discharge_rate,
         "active_power_scheme": scheme[:240],

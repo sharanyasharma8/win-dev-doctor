@@ -85,3 +85,25 @@ def test_non_windows_collection_is_rejected(monkeypatch, tmp_path: Path) -> None
     monkeypatch.setattr(telemetry.sys, "platform", "linux")
     with pytest.raises(telemetry.TelemetryError, match="native Windows"):
         telemetry.collect_report(tmp_path)
+
+
+def test_reliability_counts_use_diagnostic_event_ids() -> None:
+    events = [
+        {"provider": "Application Error", "event_id": 1000},
+        {"provider": "Application Error", "event_id": 1001},
+        {"provider": "Application Hang", "event_id": 1002},
+        {"provider": "Microsoft-Windows-Kernel-Power", "event_id": 41},
+        {"provider": "Microsoft-Windows-Kernel-Power", "event_id": 42},
+        {"provider": "EventLog", "event_id": 6008},
+        {"provider": "Microsoft-Windows-Kernel-PnP", "event_id": 219},
+        {"provider": "Microsoft-Windows-DriverFrameworks-UserMode", "event_id": 10110},
+        {"provider": "Microsoft-Windows-WHEA-Logger", "event_id": 17},
+    ]
+    counts = telemetry._reliability_counts(events)
+    assert counts == {
+        "crash_count": 1,
+        "app_hang_count": 1,
+        "unexpected_shutdown_count": 2,
+        "driver_error_count": 2,
+        "whea_error_count": 1,
+    }
