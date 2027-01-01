@@ -691,3 +691,14 @@ wdd fix --defender --yes         # Add the exclusions (needs an elevated termina
 ```
 
 Without administrator rights, `wdd` never changes anything: it prints the exact command to paste into an elevated PowerShell.
+
+
+## Windows device reliability telemetry
+
+The fork also includes an opt-in Windows telemetry collector for device inventory,
+signed driver versions, Event Log reliability counts, battery/power snapshots
+and ETW trace summaries. See [the collection guide](docs/DEVICE_TELEMETRY.md).
+
+This is a local endpoint collector. Fleet aggregation requires an IntegrationHub
+endpoint and explicit device uploads; it does not imply access to a Microsoft or
+OEM fleet dataset.
