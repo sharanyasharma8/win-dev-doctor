@@ -107,3 +107,8 @@ def test_reliability_counts_use_diagnostic_event_ids() -> None:
         "driver_error_count": 2,
         "whea_error_count": 1,
     }
+
+
+def test_upload_rejects_non_loopback_http() -> None:
+    with pytest.raises(telemetry.TelemetryError, match="requires HTTPS"):
+        telemetry.upload_report({}, "http://example.com/reports", "test-key")

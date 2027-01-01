@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from urllib.parse import urlparse
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -499,9 +500,17 @@ def collect_report(
     return report, target
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, file_pointer, code, message, headers, new_url):
+        return None
+
+
 def upload_report(report: dict[str, Any], endpoint: str, api_key: str, *, timeout: int = 20) -> dict[str, Any]:
-    if not endpoint.startswith("https://") and not endpoint.startswith("http://127.0.0.1"):
-        raise TelemetryError("Telemetry upload requires HTTPS (HTTP is allowed only for localhost).")
+    parsed = urlparse(endpoint)
+    if not parsed.netloc or parsed.scheme not in {"https", "http"}:
+        raise TelemetryError("Telemetry endpoint must be an absolute HTTP(S) URL.")
+    if parsed.scheme == "http" and parsed.hostname not in {"127.0.0.1", "::1", "localhost"}:
+        raise TelemetryError("Telemetry upload requires HTTPS except for loopback development.")
     request = urllib.request.Request(
         endpoint,
         data=json.dumps(report, separators=(",", ":")).encode("utf-8"),
@@ -509,7 +518,8 @@ def upload_report(report: dict[str, Any], endpoint: str, api_key: str, *, timeou
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        opener = urllib.request.build_opener(_NoRedirectHandler)
+        with opener.open(request, timeout=timeout) as response:
             body = response.read(65536).decode("utf-8", errors="replace")
     except (OSError, urllib.error.URLError, TimeoutError) as exc:
         raise TelemetryError(f"Telemetry upload failed: {type(exc).__name__}") from exc
