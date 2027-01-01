@@ -114,11 +114,15 @@ def test_power_comparison_rejects_ac_runs() -> None:
     before = {
         "scenario": "idle",
         "ac_connected_during_sample": True,
+        "discharging_observed": True,
+        "duration_seconds": 300,
         "average_draw_mw_from_capacity_delta": 5000,
     }
     after = {
         "scenario": "idle",
         "ac_connected_during_sample": False,
+        "discharging_observed": True,
+        "duration_seconds": 300,
         "average_draw_mw_from_capacity_delta": 4000,
     }
     with pytest.raises(AnalysisError, match="battery-powered"):
@@ -129,12 +133,55 @@ def test_power_comparison_calculates_reduction() -> None:
     before = {
         "scenario": "video-playback",
         "ac_connected_during_sample": False,
+        "discharging_observed": True,
+        "duration_seconds": 300,
         "average_draw_mw_from_capacity_delta": 12000,
     }
     after = {
         "scenario": "video-playback",
         "ac_connected_during_sample": False,
+        "discharging_observed": True,
+        "duration_seconds": 300,
         "average_draw_mw_from_capacity_delta": 9000,
     }
     result = compare_power_runs(before, after)
     assert result["reduction_percent"] == 25.0
+
+
+
+def test_power_comparison_requires_active_discharge() -> None:
+    before = {
+        "scenario": "video-playback",
+        "ac_connected_during_sample": False,
+        "discharging_observed": False,
+        "duration_seconds": 300,
+        "average_draw_mw_from_capacity_delta": 12000,
+    }
+    after = {
+        "scenario": "video-playback",
+        "ac_connected_during_sample": False,
+        "discharging_observed": True,
+        "duration_seconds": 300,
+        "average_draw_mw_from_capacity_delta": 9000,
+    }
+    with pytest.raises(AnalysisError, match="active battery discharge"):
+        compare_power_runs(before, after)
+
+
+def test_power_comparison_requires_comparable_durations() -> None:
+    before = {
+        "scenario": "video-playback",
+        "ac_connected_during_sample": False,
+        "discharging_observed": True,
+        "duration_seconds": 300,
+        "average_draw_mw_from_capacity_delta": 12000,
+    }
+    after = {
+        "scenario": "video-playback",
+        "ac_connected_during_sample": False,
+        "discharging_observed": True,
+        "duration_seconds": 500,
+        "average_draw_mw_from_capacity_delta": 9000,
+    }
+    with pytest.raises(AnalysisError, match="comparable measurement durations"):
+        compare_power_runs(before, after)
