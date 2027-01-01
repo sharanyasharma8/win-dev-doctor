@@ -52,12 +52,15 @@ Issues = "https://github.com/reillywalter/win-dev-doctor/issues"
 [project.scripts]
 wdd = "win_dev_doctor.cli:main"
 win-dev-doctor = "win_dev_doctor.cli:main"
+wdd-telemetry = "win_dev_doctor.telemetry:main"
+wdd-performance = "win_dev_doctor.performance:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/win_dev_doctor"]
 
 [tool.ruff]
 line-length = 110
+src = ["src"]
 target-version = "py310"
 
 [tool.ruff.lint]

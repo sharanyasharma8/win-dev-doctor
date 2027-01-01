@@ -691,3 +691,21 @@ wdd fix --defender --yes         # Add the exclusions (needs an elevated termina
 ```
 
 Without administrator rights, `wdd` never changes anything: it prints the exact command to paste into an elevated PowerShell.
+
+
+## Windows device reliability telemetry
+
+The fork also includes an opt-in Windows telemetry collector for device inventory,
+signed driver versions, Event Log reliability counts, battery/power snapshots
+and ETW trace summaries. See [the collection guide](docs/DEVICE_TELEMETRY.md).
+
+This is a local endpoint collector. Fleet aggregation requires an IntegrationHub
+endpoint and explicit device uploads; it does not imply access to a Microsoft or
+OEM fleet dataset.
+
+
+## Performance and power investigation
+
+The companion investigation workflow uses Windows Performance Recorder (WPR) and Windows Performance Analyzer (WPA) for actual trace inspection. Export CPU Usage, Disk Usage and optional driver/module tables from WPA, then run `wdd-performance analyze-wpa` to produce repeatable summaries. Use `wdd-performance compare` for matched before/after performance runs.
+
+For power investigations, `wdd-performance energy-report` captures a local `powercfg /energy` report, and `wdd-performance sample-power` measures battery-capacity change during a fixed workload. Compare battery runs with `wdd-performance compare-power`. The commands do not change power settings. See [Performance investigation](docs/PERFORMANCE_INVESTIGATION.md) for capture, analysis, repeatability and limitations.
