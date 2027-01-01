@@ -112,3 +112,9 @@ def test_reliability_counts_use_diagnostic_event_ids() -> None:
 def test_upload_rejects_non_loopback_http() -> None:
     with pytest.raises(telemetry.TelemetryError, match="requires HTTPS"):
         telemetry.upload_report({}, "http://example.com/reports", "test-key")
+
+
+def test_parse_tracerpt_xml_accepts_utf16_event_log_output() -> None:
+    events = telemetry.parse_tracerpt_xml(TRACE.encode("utf-16"))
+    assert len(events) == 4
+    assert events[0]["category"] == "driver"

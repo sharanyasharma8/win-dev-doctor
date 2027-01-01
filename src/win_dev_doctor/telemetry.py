@@ -132,10 +132,11 @@ def classify_provider(provider: str) -> str:
     return _PROVIDER_CATEGORIES.get(provider.casefold(), "other")
 
 
-def parse_tracerpt_xml(xml_text: str) -> list[dict[str, Any]]:
-    """Parse tracerpt XML into metadata-only event records."""
+def parse_tracerpt_xml(xml_text: str | bytes) -> list[dict[str, Any]]:
+    """Parse tracerpt or Event Log XML into metadata-only event records."""
     try:
-        root = ElementTree.fromstring(xml_text.lstrip("\ufeff"))
+        source = xml_text.lstrip("\ufeff") if isinstance(xml_text, str) else xml_text
+        root = ElementTree.fromstring(source)
     except ElementTree.ParseError as exc:
         raise TelemetryError("The ETW XML could not be parsed.") from exc
 
@@ -213,7 +214,7 @@ def parse_etl(etl_path: Path) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="wdd-etw-") as directory:
         xml_path = Path(directory) / "trace.xml"
         convert_etl_to_xml(etl_path, xml_path)
-        events = parse_tracerpt_xml(xml_path.read_text(encoding="utf-8", errors="replace"))
+        events = parse_tracerpt_xml(xml_path.read_bytes())
     return {"trace_sha256": _sha256_file(etl_path), **summarize_events(events)}
 
 
@@ -363,6 +364,7 @@ def _event_log_events(log_name: str, window_hours: int) -> list[dict[str, Any]]:
             f"/c:{_EVENT_LIMIT}",
         ],
         timeout=30,
+        text=False,
     )
     return parse_tracerpt_xml(result.stdout)
 
