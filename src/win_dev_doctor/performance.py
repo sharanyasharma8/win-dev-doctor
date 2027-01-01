@@ -513,10 +513,25 @@ def compare_power_runs(before: dict[str, Any], after: dict[str, Any]) -> dict[st
         raise AnalysisError("Before and after runs must use the same scenario label.")
     if before.get("ac_connected_during_sample") or after.get("ac_connected_during_sample"):
         raise AnalysisError("Both power runs must be battery-powered.")
+    if not before.get("discharging_observed") or not after.get("discharging_observed"):
+        raise AnalysisError("Both power runs must record active battery discharge.")
+    before_duration = before.get("duration_seconds")
+    after_duration = after.get("duration_seconds")
+    if (
+        isinstance(before_duration, (int, float))
+        and isinstance(after_duration, (int, float))
+        and abs(before_duration - after_duration) > max(30, before_duration * 0.1)
+    ):
+        raise AnalysisError("Power runs must have comparable measurement durations.")
     old = before.get("average_draw_mw_from_capacity_delta")
     new = after.get("average_draw_mw_from_capacity_delta")
-    if not isinstance(old, (int, float)) or not isinstance(new, (int, float)) or old <= 0:
-        raise AnalysisError("Both runs need valid positive average battery-draw measurements.")
+    if (
+        not isinstance(old, (int, float))
+        or not isinstance(new, (int, float))
+        or old <= 0
+        or new <= 0
+    ):
+        raise AnalysisError("Both runs need measurable positive battery-draw values.")
     return {
         "scenario": before["scenario"],
         "before_average_draw_mw": old,
