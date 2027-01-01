@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from win_dev_doctor import performance
 from win_dev_doctor.performance import (
     AnalysisError,
     analyze_wpa_exports,
     compare_performance_runs,
     compare_power_runs,
+    sample_power_state,
+    capture_energy_report,
 )
 
 
@@ -215,3 +220,92 @@ def test_analyze_wpa_dpc_isr_export_flags_driver_duration(tmp_path: Path) -> Non
     assert result["drivers"]["top_functions"][0]["function"] == "Dispatch"
     findings = {item["type"] for item in result["findings"]}
     assert "driver_dpc_isr_hotspot" in findings
+
+
+
+def test_sample_power_state_calculates_battery_draw(monkeypatch, tmp_path: Path) -> None:
+    samples = [
+        {
+            "elapsed_seconds": 0,
+            "remaining_capacity_mwh": 50000,
+            "discharge_rate_mw": 12000,
+            "ac_connected": False,
+            "discharging": True,
+        },
+        {
+            "elapsed_seconds": 30,
+            "remaining_capacity_mwh": 49800,
+            "discharge_rate_mw": 10000,
+            "ac_connected": False,
+            "discharging": True,
+        },
+        {
+            "elapsed_seconds": 60,
+            "remaining_capacity_mwh": 49600,
+            "discharge_rate_mw": 11000,
+            "ac_connected": False,
+            "discharging": True,
+        },
+    ]
+    monkeypatch.setattr(performance.sys, "platform", "win32")
+    monkeypatch.setattr(
+        performance.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps(samples),
+            stderr="",
+        ),
+    )
+
+    result = sample_power_state(
+        duration_seconds=60,
+        interval_seconds=30,
+        scenario="video-playback",
+    )
+
+    assert result["duration_seconds"] == 60
+    assert result["average_draw_mw_from_capacity_delta"] == 24000
+    assert result["median_reported_discharge_rate_mw"] == 11000
+    assert result["discharging_observed"] is True
+    assert result["ac_connected_during_sample"] is False
+
+
+def test_sample_power_state_rejects_missing_battery_data(monkeypatch) -> None:
+    monkeypatch.setattr(performance.sys, "platform", "win32")
+    monkeypatch.setattr(
+        performance.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0,
+            stdout="[]",
+            stderr="",
+        ),
+    )
+
+    with pytest.raises(AnalysisError, match="not available for at least two samples"):
+        sample_power_state(
+            duration_seconds=60,
+            interval_seconds=30,
+            scenario="idle",
+        )
+
+
+def test_capture_energy_report_extracts_warning_rows(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(performance.sys, "platform", "win32")
+
+    def fake_run(args, **kwargs):
+        output_path = Path(args[args.index("/output") + 1])
+        output_path.write_text(
+            "<table><tr><td>Warning</td><td>USB selective suspend</td></tr>"
+            "<tr><td>Information</td><td>Normal</td></tr></table>",
+            encoding="utf-8",
+        )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(performance.subprocess, "run", fake_run)
+
+    result = capture_energy_report(tmp_path, duration_seconds=10)
+
+    assert result["report_file"] == "powercfg-energy-report.html"
+    assert result["issues"] == ["Warning | USB selective suspend"]
