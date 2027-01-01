@@ -53,6 +53,7 @@ Issues = "https://github.com/reillywalter/win-dev-doctor/issues"
 wdd = "win_dev_doctor.cli:main"
 win-dev-doctor = "win_dev_doctor.cli:main"
 wdd-telemetry = "win_dev_doctor.telemetry:main"
+wdd-performance = "win_dev_doctor.performance:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/win_dev_doctor"]
