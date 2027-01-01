@@ -287,8 +287,10 @@ def analyze_wpa_exports(
         "findings": findings,
         "limitations": [
             "WPA CSV summaries do not preserve full call-stack context or event timing.",
-            "A hotspot is an investigation lead, not proof that the process or driver caused the user-visible problem.",
-            "Compare traces captured with the same workload, profile, power state and analysis-table configuration.",
+            "A hotspot is an investigation lead, not proof that the process or driver " +
+            "caused the user-visible problem.",
+            "Compare traces captured with the same workload, profile, power state " +
+            "and analysis-table configuration.",
         ],
     }
 
@@ -414,13 +416,16 @@ def sample_power_state(
     script = (
         "$ErrorActionPreference = 'Stop'; $samples = @(); "
         f"for ($elapsed = 0; $elapsed -le {duration_seconds}; $elapsed += {interval_seconds}) {{ "
-        "$items = @(Get-CimInstance -Namespace root/wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue); "
+        "$items = @(Get-CimInstance -Namespace root/wmi " +
+        "-ClassName BatteryStatus -ErrorAction SilentlyContinue); "
         "$remaining = ($items | Measure-Object -Property RemainingCapacity -Sum).Sum; "
         "$rate = ($items | Measure-Object -Property DischargeRate -Sum).Sum; "
         "$online = @($items | Where-Object { $_.PowerOnline -eq $true }).Count -gt 0; "
         "$discharging = @($items | Where-Object { $_.Discharging -eq $true }).Count -gt 0; "
-        "$samples += [pscustomobject]@{elapsed_seconds=$elapsed; sampled_at=(Get-Date).ToUniversalTime().ToString('o'); "
-        "remaining_capacity_mwh=$remaining; discharge_rate_mw=$rate; ac_connected=$online; discharging=$discharging}; "
+        "$samples += [pscustomobject]@{elapsed_seconds=$elapsed; " +
+        "sampled_at=(Get-Date).ToUniversalTime().ToString('o'); "
+        "remaining_capacity_mwh=$remaining; discharge_rate_mw=$rate; " +
+        "ac_connected=$online; discharging=$discharging}; "
         f"if ($elapsed -lt {duration_seconds}) {{ Start-Sleep -Seconds {interval_seconds} }} "
         "}; ConvertTo-Json -InputObject @($samples) -Depth 4 -Compress"
     )
@@ -495,8 +500,10 @@ def sample_power_state(
             round(statistics.median(rates), 2) if rates else None
         ),
         "limitations": [
-            "Use only battery-powered runs with the same workload, brightness, power scheme and background conditions.",
-            "WMI battery measurements are hardware-dependent; this is a controlled comparison signal, not a laboratory power measurement.",
+            "Use only battery-powered runs with the same workload, brightness, " +
+            "power scheme and background conditions.",
+            "WMI battery measurements are hardware-dependent; this is a controlled " +
+            "comparison signal, not a laboratory power measurement.",
         ],
     }
 
