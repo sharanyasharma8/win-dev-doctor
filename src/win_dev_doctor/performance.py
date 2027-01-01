@@ -165,41 +165,86 @@ def _disk_summary(rows: list[dict[str, str]]) -> dict[str, Any]:
 
 def _driver_summary(rows: list[dict[str, str]], duration_seconds: int) -> dict[str, Any]:
     module_col = _column(rows, ("Module", "Driver", "Image", "Module Name", "Name"))
-    cpu_col = _column(
-        rows,
-        (
-            "CPU Usage (ms)",
-            "Weight (ms)",
-            "Inclusive CPU (ms)",
-            "Total CPU Time (ms)",
-            "CPU (ms)",
-        ),
+    try:
+        measure_col = _column(
+            rows,
+            (
+                "CPU Usage (ms)",
+                "Weight (ms)",
+                "Inclusive CPU (ms)",
+                "Total CPU Time (ms)",
+                "CPU (ms)",
+            ),
+        )
+        measure_kind = "cpu_time"
+    except AnalysisError:
+        measure_col = _column(
+            rows,
+            (
+                "DPC/ISR Duration (ms)",
+                "Inclusive Duration (ms)",
+                "Duration (ms)",
+            ),
+        )
+        measure_kind = "dpc_isr_duration"
+
+    function_col = next(
+        (name for name in rows[0] if _key(name) in {_key("Function"), _key("Routine")}),
+        None,
     )
-    totals: dict[str, float] = {}
+    module_totals: dict[str, float] = {}
+    function_totals: dict[tuple[str, str], float] = {}
     for row in rows:
         module = (row.get(module_col) or "Unknown").strip() or "Unknown"
-        cpu_ms = _number(row.get(cpu_col))
-        if cpu_ms is not None:
-            totals[module] = totals.get(module, 0.0) + cpu_ms
-    total = sum(totals.values())
+        value = _number(row.get(measure_col))
+        if value is None:
+            continue
+        module_totals[module] = module_totals.get(module, 0.0) + value
+        if function_col:
+            function = (row.get(function_col) or "Unknown").strip() or "Unknown"
+            key = (module, function)
+            function_totals[key] = function_totals.get(key, 0.0) + value
+
+    total = sum(module_totals.values())
+    top_modules = []
+    for module, value in sorted(
+        module_totals.items(), key=lambda item: item[1], reverse=True
+    )[:10]:
+        row = {
+            "module": module,
+            "value_ms": round(value, 3),
+            "share_percent": round(value / total * 100, 2) if total else 0.0,
+        }
+        if measure_kind == "cpu_time":
+            row["cpu_ms"] = round(value, 3)
+            row["one_logical_cpu_percent"] = round(
+                value / (duration_seconds * 1000) * 100, 2
+            )
+        else:
+            row["duration_ms"] = round(value, 3)
+        top_modules.append(row)
+
     return {
         "source_rows": len(rows),
-        "total_cpu_ms": round(total, 3),
-        "top_modules": [
+        "metric": measure_kind,
+        "total_metric_ms": round(total, 3),
+        "total_cpu_ms": round(total, 3) if measure_kind == "cpu_time" else None,
+        "total_dpc_isr_duration_ms": (
+            round(total, 3) if measure_kind == "dpc_isr_duration" else None
+        ),
+        "top_modules": top_modules,
+        "top_functions": [
             {
                 "module": module,
-                "cpu_ms": round(cpu_ms, 3),
-                "share_percent": round(cpu_ms / total * 100, 2) if total else 0.0,
-                "one_logical_cpu_percent": round(
-                    cpu_ms / (duration_seconds * 1000) * 100, 2
-                ),
+                "function": function,
+                "value_ms": round(value, 3),
+                "share_percent": round(value / total * 100, 2) if total else 0.0,
             }
-            for module, cpu_ms in sorted(
-                totals.items(), key=lambda item: item[1], reverse=True
+            for (module, function), value in sorted(
+                function_totals.items(), key=lambda item: item[1], reverse=True
             )[:10]
         ],
     }
-
 
 def analyze_wpa_exports(
     *,
@@ -259,7 +304,9 @@ def analyze_wpa_exports(
 
     if drivers:
         for module in drivers["top_modules"][:3]:
-            if module["module"].casefold().endswith(".sys") and module["share_percent"] >= 15:
+            if not module["module"].casefold().endswith(".sys"):
+                continue
+            if drivers["metric"] == "cpu_time" and module["share_percent"] >= 15:
                 findings.append(
                     {
                         "type": "driver_cpu_hotspot",
@@ -272,6 +319,26 @@ def analyze_wpa_exports(
                         "interpretation": (
                             "The driver module has a notable share of the exported CPU "
                             "activity; inspect DPC/ISR and call stacks before assigning cause."
+                        ),
+                    }
+                )
+            elif (
+                drivers["metric"] == "dpc_isr_duration"
+                and module["share_percent"] >= 10
+                and module["duration_ms"] >= 5
+            ):
+                findings.append(
+                    {
+                        "type": "driver_dpc_isr_hotspot",
+                        "subject": module["module"],
+                        "severity": "investigate",
+                        "evidence": {
+                            "dpc_isr_duration_ms": module["duration_ms"],
+                            "share_percent": module["share_percent"],
+                        },
+                        "interpretation": (
+                            "The driver module accounts for a notable share of exported "
+                            "DPC/ISR duration; inspect the affected time range and stacks in WPA."
                         ),
                     }
                 )
