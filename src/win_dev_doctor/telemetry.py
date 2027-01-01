@@ -8,6 +8,7 @@ normalised report to a configured endpoint.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -20,11 +21,11 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from urllib.parse import urlparse
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 from xml.etree import ElementTree
 
 _SCHEMA_VERSION = "1.0"
@@ -245,12 +246,10 @@ def capture_etw(
         started = False
     finally:
         if started:
-            try:
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
                 subprocess.run(
                     ["wpr", "-cancel"], capture_output=True, timeout=30, check=False
                 )
-            except (OSError, subprocess.SubprocessError):
-                pass
     summary = parse_etl(etl_path)
     summary["trace_file"] = etl_path.name
     summary["trace_profile"] = profile
