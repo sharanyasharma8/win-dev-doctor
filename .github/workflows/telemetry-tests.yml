@@ -10,7 +10,7 @@ on:
       - master
 
 jobs:
-  test:
+  telemetry-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +20,32 @@ jobs:
           cache: pip
       - name: Install package and test tools
         run: python -m pip install -e ".[dev]"
-      - name: Run lint
-        run: ruff check src/win_dev_doctor tests
-      - name: Run tests
-        run: pytest -q
+      - name: Run telemetry lint
+        run: ruff check src/win_dev_doctor/performance.py src/win_dev_doctor/telemetry.py tests/test_performance_analysis.py tests/test_device_telemetry.py
+      - name: Run telemetry tests
+        run: pytest -q tests/test_performance_analysis.py tests/test_device_telemetry.py
+
+  windows-etw-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install collector
+        run: python -m pip install .
+      - name: Capture and parse a short ETW trace
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "wdd-etw-smoke"
+          New-Item -ItemType Directory -Force -Path $output | Out-Null
+          $env:WDD_ETW_OUTPUT = $output
+          python -c "import os; from pathlib import Path; from win_dev_doctor.telemetry import capture_etw; result = capture_etw(Path(os.environ['WDD_ETW_OUTPUT']), duration_seconds=5); print({'trace_file': result['trace_file'], 'events_total': result['events_total'], 'providers': len(result['provider_counts'])})"
+      - name: Capture Windows power efficiency report
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "wdd-power-smoke"
+          wdd-performance energy-report --duration-seconds 10 --output-dir $output
+          if (-not (Test-Path (Join-Path $output "powercfg-energy-report.html"))) {
+            throw "powercfg did not create the energy report"
+          }
