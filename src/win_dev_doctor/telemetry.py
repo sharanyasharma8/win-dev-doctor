@@ -145,7 +145,11 @@ def parse_tracerpt_xml(xml_text: str) -> list[dict[str, Any]]:
         provider_element = _child(system, "Provider")
         execution = _child(system, "Execution")
         time_created = _child(system, "TimeCreated")
-        provider = provider_element.attrib.get("Name", "unknown") if provider_element is not None else "unknown"
+        provider = (
+            provider_element.attrib.get("Name", "unknown")
+            if provider_element is not None
+            else "unknown"
+        )
         event_id = _text(system, "EventID")
         if event_id is None:
             continue
@@ -505,7 +509,13 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def upload_report(report: dict[str, Any], endpoint: str, api_key: str, *, timeout: int = 20) -> dict[str, Any]:
+def upload_report(
+    report: dict[str, Any],
+    endpoint: str,
+    api_key: str,
+    *,
+    timeout: int = 20,
+) -> dict[str, Any]:
     parsed = urlparse(endpoint)
     if not parsed.netloc or parsed.scheme not in {"https", "http"}:
         raise TelemetryError("Telemetry endpoint must be an absolute HTTP(S) URL.")
