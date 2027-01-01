@@ -185,3 +185,33 @@ def test_power_comparison_requires_comparable_durations() -> None:
     }
     with pytest.raises(AnalysisError, match="comparable measurement durations"):
         compare_power_runs(before, after)
+
+
+
+def test_analyze_wpa_dpc_isr_export_flags_driver_duration(tmp_path: Path) -> None:
+    cpu = write_csv(
+        tmp_path / "cpu.csv",
+        "Process,Weight (ms)\nSystem,1000\n",
+    )
+    disk = write_csv(
+        tmp_path / "disk.csv",
+        "Process,Response Time (ms),Service Time (ms)\nSystem,5,2\n",
+    )
+    dpc_isr = write_csv(
+        tmp_path / "dpc-isr.csv",
+        "Module,Function,Duration (ms)\nexample.sys,Dispatch,20\nother.sys,Dispatch,2\n",
+    )
+
+    result = analyze_wpa_exports(
+        cpu_csv=cpu,
+        disk_csv=disk,
+        driver_csv=dpc_isr,
+        duration_seconds=10,
+        scenario="network-resume",
+    )
+
+    assert result["drivers"]["metric"] == "dpc_isr_duration"
+    assert result["drivers"]["top_modules"][0]["module"] == "example.sys"
+    assert result["drivers"]["top_functions"][0]["function"] == "Dispatch"
+    findings = {item["type"] for item in result["findings"]}
+    assert "driver_dpc_isr_hotspot" in findings
