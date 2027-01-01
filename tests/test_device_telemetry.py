@@ -9,7 +9,6 @@ import pytest
 
 from win_dev_doctor import telemetry
 
-
 TRACE = """<?xml version="1.0"?>
 <Events xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
   <Event>
