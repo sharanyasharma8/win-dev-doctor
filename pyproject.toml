@@ -60,6 +60,7 @@ packages = ["src/win_dev_doctor"]
 
 [tool.ruff]
 line-length = 110
+src = ["src"]
 target-version = "py310"
 
 [tool.ruff.lint]
