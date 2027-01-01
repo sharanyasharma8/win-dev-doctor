@@ -194,6 +194,14 @@ def convert_etl_to_xml(etl_path: Path, xml_path: Path) -> None:
     )
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def parse_etl(etl_path: Path) -> dict[str, Any]:
     if not etl_path.is_file():
         raise TelemetryError(f"ETL file does not exist: {etl_path}")
@@ -201,8 +209,7 @@ def parse_etl(etl_path: Path) -> dict[str, Any]:
         xml_path = Path(directory) / "trace.xml"
         convert_etl_to_xml(etl_path, xml_path)
         events = parse_tracerpt_xml(xml_path.read_text(encoding="utf-8", errors="replace"))
-    digest = hashlib.sha256(etl_path.read_bytes()).hexdigest()
-    return {"trace_sha256": digest, **summarize_events(events)}
+    return {"trace_sha256": _sha256_file(etl_path), **summarize_events(events)}
 
 
 def capture_etw(
@@ -426,7 +433,11 @@ def _power_summary(inventory: dict[str, Any]) -> dict[str, Any]:
     full_charge_capacity = number(full.get("FullChargedCapacity"))
     remaining_capacity = number(status.get("RemainingCapacity"))
     discharge_rate = number(status.get("DischargeRate"))
-    battery_present = design_capacity is not None or remaining_capacity is not None
+    battery_present = (
+        design_capacity is not None
+        or full_charge_capacity is not None
+        or remaining_capacity is not None
+    )
     return {
         "battery_present": battery_present,
         "ac_connected": status.get("PowerOnline"),
@@ -480,7 +491,10 @@ def collect_report(
             duration_seconds=etw_duration_seconds,
             profile=wpr_profile,
         )
-    target = output_dir / f"device-report-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.json"
+    target = output_dir / (
+        f"device-report-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-"
+        f"{report['report_id'][:8]}.json"
+    )
     target.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return report, target
 
