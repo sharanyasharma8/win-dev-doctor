@@ -10,10 +10,10 @@ from win_dev_doctor import performance
 from win_dev_doctor.performance import (
     AnalysisError,
     analyze_wpa_exports,
+    capture_energy_report,
     compare_performance_runs,
     compare_power_runs,
     sample_power_state,
-    capture_energy_report,
 )
 
 
@@ -223,7 +223,7 @@ def test_analyze_wpa_dpc_isr_export_flags_driver_duration(tmp_path: Path) -> Non
 
 
 
-def test_sample_power_state_calculates_battery_draw(monkeypatch, tmp_path: Path) -> None:
+def test_sample_power_state_calculates_battery_draw(monkeypatch) -> None:
     samples = [
         {
             "elapsed_seconds": 0,
